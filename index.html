@@ -1,0 +1,939 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>QuantizationTradeoff-Explorer | Qdrant Benchmark Engineering</title>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600;700;800&family=Outfit:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --q-crimson: #e11d48;
+            --q-rose: #fb7185;
+            --q-dark: #07070d;
+            --q-card: #0e0e18;
+            --q-elevated: #161624;
+            --q-border: #252538;
+            --q-text: #ededf2;
+            --q-muted: #6e6e84;
+            --q-dim: #44445a;
+            --cyan: #06b6d4;
+            --amber: #f59e0b;
+            --emerald: #10b981;
+            --violet: #8b5cf6;
+            --sky: #38bdf8;
+            --gradient-main: linear-gradient(135deg, #e11d48 0%, #8b5cf6 50%, #06b6d4 100%);
+            --glow-crimson: rgba(225, 29, 72, 0.3);
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: 'Outfit', sans-serif;
+            background: var(--q-dark);
+            color: var(--q-text);
+            min-height: 100vh;
+            background-image:
+                radial-gradient(ellipse at 20% 80%, rgba(225, 29, 72, 0.06) 0%, transparent 45%),
+                radial-gradient(ellipse at 80% 20%, rgba(6, 182, 212, 0.05) 0%, transparent 45%),
+                radial-gradient(ellipse at 50% 50%, rgba(139, 92, 246, 0.03) 0%, transparent 55%);
+        }
+
+        .header {
+            background: rgba(7, 7, 13, 0.88);
+            border-bottom: 1px solid var(--q-border);
+            padding: 0.6rem 2rem;
+            position: sticky; top: 0; z-index: 100;
+            backdrop-filter: blur(24px);
+        }
+
+        .header-inner {
+            max-width: 1800px; margin: 0 auto;
+            display: flex; justify-content: space-between; align-items: center;
+        }
+
+        .logo { display: flex; align-items: center; gap: 0.7rem; }
+
+        .logo-icon {
+            width: 42px; height: 42px;
+            background: var(--gradient-main);
+            border-radius: 10px;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 1.25rem; position: relative;
+        }
+
+        .logo-icon::after {
+            content: ''; position: absolute; inset: -3px;
+            background: var(--gradient-main);
+            border-radius: 13px; z-index: -1; opacity: 0.4; filter: blur(10px);
+        }
+
+        .logo-text {
+            font-size: 1.25rem; font-weight: 800;
+            background: var(--gradient-main);
+            -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+        }
+
+        .logo-sub {
+            font-size: 0.52rem; color: var(--q-muted);
+            text-transform: uppercase; letter-spacing: 3px;
+        }
+
+        .badges { display: flex; gap: 0.3rem; }
+
+        .badge {
+            background: var(--q-card); border: 1px solid var(--q-border);
+            padding: 0.25rem 0.6rem; border-radius: 5px;
+            font-size: 0.58rem; color: var(--q-muted);
+            font-family: 'JetBrains Mono', monospace;
+        }
+
+        .badge.active {
+            background: rgba(225, 29, 72, 0.1);
+            border-color: var(--q-crimson); color: var(--q-crimson);
+        }
+
+        .badge.active::before {
+            content: ''; display: inline-block; width: 5px; height: 5px;
+            background: var(--q-crimson); border-radius: 50%; margin-right: 4px;
+            animation: blink 1.5s ease-in-out infinite;
+        }
+
+        @keyframes blink {
+            0%, 100% { opacity: 1; } 50% { opacity: 0.4; }
+        }
+
+        .main { max-width: 1800px; margin: 0 auto; padding: 1.15rem 2rem; }
+
+        .hero { text-align: center; margin-bottom: 1.15rem; }
+
+        .hero h1 {
+            font-size: 2.1rem; font-weight: 900;
+            background: var(--gradient-main);
+            -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+            margin-bottom: 0.25rem;
+        }
+
+        .hero p { color: var(--q-muted); font-size: 0.92rem; }
+
+        .workspace {
+            display: grid; grid-template-columns: 1fr 380px; gap: 1.15rem;
+        }
+
+        @media (max-width: 1280px) { .workspace { grid-template-columns: 1fr; } }
+
+        .card {
+            background: var(--q-card); border: 1px solid var(--q-border);
+            border-radius: 14px; overflow: hidden;
+        }
+
+        .card-hdr {
+            padding: 0.8rem 1.1rem;
+            border-bottom: 1px solid var(--q-border);
+            display: flex; align-items: center; justify-content: space-between;
+            background: linear-gradient(180deg, rgba(22, 22, 36, 0.5) 0%, transparent 100%);
+        }
+
+        .card-ttl {
+            font-size: 0.82rem; font-weight: 700;
+            display: flex; align-items: center; gap: 0.45rem;
+        }
+
+        .card-body { padding: 1.1rem; }
+
+        /* Controls */
+        .ctrl-grid {
+            display: grid; grid-template-columns: repeat(4, 1fr);
+            gap: 0.65rem; margin-bottom: 1rem;
+        }
+
+        .ctrl-item {
+            background: var(--q-elevated); border-radius: 10px; padding: 0.8rem;
+        }
+
+        .ctrl-label {
+            font-size: 0.58rem; color: var(--q-muted);
+            text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 0.35rem;
+        }
+
+        .ctrl-sel {
+            width: 100%; background: var(--q-dark); border: 1px solid var(--q-border);
+            border-radius: 5px; padding: 0.45rem 0.6rem; color: var(--q-text);
+            font-family: 'JetBrains Mono', monospace; font-size: 0.72rem;
+            cursor: pointer; outline: none;
+        }
+
+        .ctrl-sel:focus { border-color: var(--q-crimson); }
+        .ctrl-sel option { background: var(--q-dark); }
+
+        /* Pareto Canvas */
+        .pareto-wrap {
+            background: var(--q-elevated); border-radius: 12px;
+            padding: 1rem; margin-bottom: 1rem;
+        }
+
+        .pareto-header {
+            display: flex; justify-content: space-between; align-items: center;
+            margin-bottom: 0.6rem;
+        }
+
+        .pareto-title { font-size: 0.8rem; font-weight: 600; }
+
+        .pareto-canvas {
+            width: 100%; height: 320px;
+            background: var(--q-dark); border-radius: 8px;
+            position: relative; overflow: hidden;
+        }
+
+        .axis-label {
+            position: absolute; font-size: 0.55rem; color: var(--q-dim);
+            font-family: 'JetBrains Mono', monospace;
+        }
+
+        .axis-label.x { bottom: 4px; left: 50%; transform: translateX(-50%); }
+        .axis-label.y { top: 50%; left: 4px; transform: translateY(-50%) rotate(-90deg); transform-origin: left center; }
+
+        .grid-line {
+            position: absolute; background: var(--q-border); opacity: 0.3;
+        }
+
+        .grid-line.h { left: 40px; right: 10px; height: 1px; }
+        .grid-line.v { top: 10px; bottom: 30px; width: 1px; }
+
+        .data-point {
+            position: absolute; width: 14px; height: 14px;
+            border-radius: 50%; cursor: pointer;
+            transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+            z-index: 5;
+        }
+
+        .data-point::after {
+            content: ''; position: absolute; inset: -4px;
+            border-radius: 50%; border: 2px solid transparent;
+            transition: all 0.3s;
+        }
+
+        .data-point:hover { transform: scale(1.5); z-index: 10; }
+        .data-point:hover::after { border-color: white; }
+
+        .data-point.scalar { background: var(--q-crimson); box-shadow: 0 0 12px var(--glow-crimson); }
+        .data-point.product { background: var(--cyan); box-shadow: 0 0 12px rgba(6, 182, 212, 0.3); }
+        .data-point.binary { background: var(--amber); box-shadow: 0 0 12px rgba(245, 158, 11, 0.3); }
+        .data-point.none { background: var(--emerald); box-shadow: 0 0 12px rgba(16, 185, 129, 0.3); }
+
+        .pareto-line {
+            position: absolute;
+            height: 2px;
+            background: rgba(225, 29, 72, 0.5);
+            transform-origin: left center;
+            z-index: 2;
+        }
+
+        .tooltip {
+            position: absolute;
+            background: var(--q-card); border: 1px solid var(--q-border);
+            border-radius: 8px; padding: 0.6rem 0.8rem;
+            font-size: 0.65rem; z-index: 20;
+            pointer-events: none; opacity: 0;
+            transition: opacity 0.2s;
+            box-shadow: 0 8px 30px rgba(0,0,0,0.5);
+            min-width: 150px;
+        }
+
+        .tooltip.show { opacity: 1; }
+
+        .tooltip-title { font-weight: 600; margin-bottom: 0.3rem; }
+
+        .tooltip-row {
+            display: flex; justify-content: space-between; gap: 1rem;
+            color: var(--q-muted); font-family: 'JetBrains Mono', monospace;
+        }
+
+        /* Legend */
+        .pareto-legend {
+            display: flex; gap: 1rem; justify-content: center;
+            margin-top: 0.6rem;
+        }
+
+        .leg-item {
+            display: flex; align-items: center; gap: 0.3rem;
+            font-size: 0.62rem; color: var(--q-muted);
+        }
+
+        .leg-dot { width: 8px; height: 8px; border-radius: 50%; }
+        .leg-dot.scalar { background: var(--q-crimson); }
+        .leg-dot.product { background: var(--cyan); }
+        .leg-dot.binary { background: var(--amber); }
+        .leg-dot.none { background: var(--emerald); }
+
+        /* Metric Cards */
+        .metric-row {
+            display: grid; grid-template-columns: repeat(4, 1fr);
+            gap: 0.6rem; margin-bottom: 1rem;
+        }
+
+        .m-card {
+            background: var(--q-elevated); border-radius: 10px;
+            padding: 0.8rem; text-align: center;
+            border: 1px solid transparent; transition: all 0.3s;
+        }
+
+        .m-card.best { border-color: var(--q-crimson); background: rgba(225, 29, 72, 0.05); }
+
+        .m-val {
+            font-size: 1.3rem; font-weight: 800;
+            font-family: 'JetBrains Mono', monospace;
+        }
+
+        .m-val.crimson { color: var(--q-crimson); }
+        .m-val.cyan { color: var(--cyan); }
+        .m-val.amber { color: var(--amber); }
+        .m-val.emerald { color: var(--emerald); }
+
+        .m-label {
+            font-size: 0.53rem; color: var(--q-dim);
+            text-transform: uppercase; letter-spacing: 0.5px; margin-top: 0.15rem;
+        }
+
+        .m-sub {
+            font-size: 0.58rem; font-family: 'JetBrains Mono', monospace;
+            margin-top: 0.1rem;
+        }
+
+        .m-sub.good { color: var(--emerald); }
+        .m-sub.bad { color: var(--q-crimson); }
+
+        /* Heatmap */
+        .heatmap-wrap {
+            background: var(--q-elevated); border-radius: 12px; padding: 1rem;
+        }
+
+        .heatmap-title {
+            font-size: 0.78rem; font-weight: 600; margin-bottom: 0.5rem;
+        }
+
+        .heatmap-grid {
+            display: grid; grid-template-columns: 60px repeat(4, 1fr);
+            gap: 2px; font-size: 0.6rem;
+        }
+
+        .hm-header {
+            padding: 0.4rem; text-align: center;
+            color: var(--q-dim); font-weight: 600;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.55rem;
+        }
+
+        .hm-label {
+            padding: 0.5rem 0.4rem;
+            color: var(--q-muted); font-weight: 500;
+            display: flex; align-items: center;
+            font-size: 0.58rem;
+        }
+
+        .hm-cell {
+            padding: 0.5rem; text-align: center;
+            border-radius: 4px; font-family: 'JetBrains Mono', monospace;
+            font-weight: 600; font-size: 0.65rem;
+            transition: all 0.4s;
+        }
+
+        /* Sidebar */
+        .sidebar { display: flex; flex-direction: column; gap: 0.9rem; }
+
+        /* Quant method cards */
+        .qm-card {
+            background: var(--q-elevated); border-radius: 10px;
+            padding: 0.85rem; margin-bottom: 0.45rem;
+            border-left: 3px solid var(--q-border);
+            cursor: pointer; transition: all 0.3s;
+        }
+
+        .qm-card:hover { border-left-color: var(--q-crimson); }
+        .qm-card.selected { border-left-color: var(--q-crimson); background: rgba(225, 29, 72, 0.04); }
+
+        .qm-name { font-size: 0.78rem; font-weight: 600; margin-bottom: 0.15rem; }
+
+        .qm-desc { font-size: 0.62rem; color: var(--q-muted); margin-bottom: 0.35rem; }
+
+        .qm-stats {
+            display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.3rem;
+        }
+
+        .qm-stat {
+            background: var(--q-dark); border-radius: 5px; padding: 0.35rem;
+            text-align: center;
+        }
+
+        .qm-stat-val {
+            font-size: 0.75rem; font-weight: 700;
+            font-family: 'JetBrains Mono', monospace;
+        }
+
+        .qm-stat-lbl {
+            font-size: 0.48rem; color: var(--q-dim);
+            text-transform: uppercase;
+        }
+
+        /* Savings gauge */
+        .gauge-wrap {
+            background: var(--q-elevated); border-radius: 12px; padding: 1rem;
+        }
+
+        .gauge-title { font-size: 0.78rem; font-weight: 600; margin-bottom: 0.6rem; text-align: center; }
+
+        .gauge-visual {
+            display: flex; justify-content: center; align-items: center;
+            margin-bottom: 0.5rem;
+        }
+
+        .gauge-ring {
+            width: 130px; height: 130px; position: relative;
+        }
+
+        .gauge-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+
+        .gauge-bg { fill: none; stroke: var(--q-dark); stroke-width: 10; }
+
+        .gauge-fill {
+            fill: none; stroke: var(--q-crimson);
+            stroke-width: 10; stroke-linecap: round;
+            stroke-dasharray: 377; stroke-dashoffset: 377;
+            transition: stroke-dashoffset 0.8s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .gauge-center {
+            position: absolute; inset: 0;
+            display: flex; flex-direction: column;
+            align-items: center; justify-content: center;
+        }
+
+        .gauge-val {
+            font-size: 1.6rem; font-weight: 800;
+            font-family: 'JetBrains Mono', monospace;
+            color: var(--q-crimson);
+        }
+
+        .gauge-lbl {
+            font-size: 0.55rem; color: var(--q-dim);
+            text-transform: uppercase;
+        }
+
+        .gauge-details {
+            display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.4rem;
+        }
+
+        .gauge-detail {
+            background: var(--q-dark); border-radius: 6px; padding: 0.5rem;
+            text-align: center;
+        }
+
+        .gauge-detail-val {
+            font-size: 0.85rem; font-weight: 700;
+            font-family: 'JetBrains Mono', monospace;
+        }
+
+        .gauge-detail-lbl {
+            font-size: 0.48rem; color: var(--q-dim); text-transform: uppercase;
+        }
+
+        /* Rec Box */
+        .rec-box {
+            background: rgba(225, 29, 72, 0.06);
+            border: 1px solid rgba(225, 29, 72, 0.25);
+            border-radius: 10px; padding: 0.85rem;
+        }
+
+        .rec-title { font-size: 0.78rem; font-weight: 700; margin-bottom: 0.3rem; color: var(--q-crimson); }
+        .rec-text { font-size: 0.68rem; color: var(--q-muted); line-height: 1.5; }
+
+        /* Toast */
+        .toast {
+            position: fixed; bottom: 1.5rem; right: 1.5rem;
+            background: var(--q-card); border: 1px solid var(--q-border);
+            border-radius: 10px; padding: 0.7rem 1rem;
+            display: flex; align-items: center; gap: 0.5rem;
+            box-shadow: 0 12px 40px rgba(0,0,0,0.55);
+            transform: translateY(80px); opacity: 0;
+            transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1); z-index: 1000;
+        }
+
+        .toast.show { transform: translateY(0); opacity: 1; }
+        .toast-icon { font-size: 1.1rem; }
+        .toast-title { font-size: 0.78rem; font-weight: 600; }
+        .toast-msg { font-size: 0.62rem; color: var(--q-muted); }
+
+        ::-webkit-scrollbar { width: 5px; }
+        ::-webkit-scrollbar-track { background: var(--q-dark); }
+        ::-webkit-scrollbar-thumb { background: var(--q-border); border-radius: 3px; }
+    </style>
+</head>
+<body>
+    <header class="header">
+        <div class="header-inner">
+            <div class="logo">
+                <div class="logo-icon">📐</div>
+                <div>
+                    <div class="logo-text">QuantizationTradeoff-Explorer</div>
+                    <div class="logo-sub">Qdrant Benchmark Engineering</div>
+                </div>
+            </div>
+            <div class="badges">
+                <span class="badge active">● Interactive</span>
+                <span class="badge">Pareto Front</span>
+                <span class="badge">Scalar • Product • Binary</span>
+            </div>
+        </div>
+    </header>
+
+    <main class="main">
+        <div class="hero">
+            <h1>📐 Quantization Tradeoff Explorer</h1>
+            <p>Explore recall vs. memory vs. latency Pareto frontiers across Qdrant's quantization modes</p>
+        </div>
+
+        <div class="workspace">
+            <div class="card">
+                <div class="card-hdr">
+                    <h3 class="card-ttl">📊 Pareto Frontier Dashboard</h3>
+                    <span style="font-size:0.63rem;color:var(--q-muted);font-family:'JetBrains Mono';" id="pointCount">0 data points</span>
+                </div>
+                <div class="card-body">
+                    <div class="ctrl-grid">
+                        <div class="ctrl-item">
+                            <div class="ctrl-label">Dataset</div>
+                            <select class="ctrl-sel" id="ctrlDataset" onchange="recompute()">
+                                <option>Cohere-1M-768d</option>
+                                <option>OpenAI-500K-1536d</option>
+                                <option>GloVe-1M-100d</option>
+                                <option>LAION-5M-512d</option>
+                            </select>
+                        </div>
+                        <div class="ctrl-item">
+                            <div class="ctrl-label">X-Axis</div>
+                            <select class="ctrl-sel" id="ctrlX" onchange="recompute()">
+                                <option value="memory">Memory (GB)</option>
+                                <option value="latency">Latency (ms)</option>
+                                <option value="qps">Throughput (QPS)</option>
+                            </select>
+                        </div>
+                        <div class="ctrl-item">
+                            <div class="ctrl-label">Y-Axis</div>
+                            <select class="ctrl-sel" id="ctrlY" onchange="recompute()">
+                                <option value="recall">Recall@10</option>
+                                <option value="latency">Latency (ms)</option>
+                                <option value="qps">Throughput (QPS)</option>
+                            </select>
+                        </div>
+                        <div class="ctrl-item">
+                            <div class="ctrl-label">HNSW ef</div>
+                            <select class="ctrl-sel" id="ctrlEf" onchange="recompute()">
+                                <option>64</option>
+                                <option selected>128</option>
+                                <option>256</option>
+                                <option>512</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="metric-row">
+                        <div class="m-card best" id="mc0">
+                            <div class="m-val crimson" id="mv0">—</div>
+                            <div class="m-label">Best Recall</div>
+                            <div class="m-sub" id="ms0"></div>
+                        </div>
+                        <div class="m-card" id="mc1">
+                            <div class="m-val cyan" id="mv1">—</div>
+                            <div class="m-label">Lowest Latency</div>
+                            <div class="m-sub" id="ms1"></div>
+                        </div>
+                        <div class="m-card" id="mc2">
+                            <div class="m-val amber" id="mv2">—</div>
+                            <div class="m-label">Smallest Memory</div>
+                            <div class="m-sub" id="ms2"></div>
+                        </div>
+                        <div class="m-card" id="mc3">
+                            <div class="m-val emerald" id="mv3">—</div>
+                            <div class="m-label">Max QPS</div>
+                            <div class="m-sub" id="ms3"></div>
+                        </div>
+                    </div>
+
+                    <div class="pareto-wrap">
+                        <div class="pareto-header">
+                            <span class="pareto-title" id="paretoTitle">Memory (GB) vs Recall@10</span>
+                        </div>
+                        <div class="pareto-canvas" id="paretoCanvas">
+                            <div class="axis-label x" id="axisX">Memory (GB)</div>
+                            <div class="axis-label y" id="axisY">Recall@10</div>
+                        </div>
+                        <div class="pareto-legend">
+                            <div class="leg-item"><div class="leg-dot none"></div> No Quant</div>
+                            <div class="leg-item"><div class="leg-dot scalar"></div> Scalar (INT8)</div>
+                            <div class="leg-item"><div class="leg-dot product"></div> Product (PQ)</div>
+                            <div class="leg-item"><div class="leg-dot binary"></div> Binary (1-bit)</div>
+                        </div>
+                    </div>
+
+                    <div class="heatmap-wrap">
+                        <div class="heatmap-title">📋 Quantization Comparison Matrix</div>
+                        <div class="heatmap-grid" id="heatmap"></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="sidebar">
+                <div class="card">
+                    <div class="card-hdr">
+                        <h3 class="card-ttl">⚙️ Quantization Methods</h3>
+                    </div>
+                    <div class="card-body">
+                        <div class="qm-card selected" id="qm-none" onclick="selectMethod('none')">
+                            <div class="qm-name">No Quantization</div>
+                            <div class="qm-desc">Full Float32 precision — maximum recall baseline</div>
+                            <div class="qm-stats">
+                                <div class="qm-stat"><div class="qm-stat-val" style="color:var(--emerald)">1.000</div><div class="qm-stat-lbl">Recall</div></div>
+                                <div class="qm-stat"><div class="qm-stat-val" style="color:var(--amber)">1×</div><div class="qm-stat-lbl">Memory</div></div>
+                                <div class="qm-stat"><div class="qm-stat-val" style="color:var(--cyan)">1×</div><div class="qm-stat-lbl">Speed</div></div>
+                            </div>
+                        </div>
+                        <div class="qm-card" id="qm-scalar" onclick="selectMethod('scalar')">
+                            <div class="qm-name">Scalar Quantization (INT8)</div>
+                            <div class="qm-desc">4× memory reduction with minimal recall loss</div>
+                            <div class="qm-stats">
+                                <div class="qm-stat"><div class="qm-stat-val" style="color:var(--emerald)">0.991</div><div class="qm-stat-lbl">Recall</div></div>
+                                <div class="qm-stat"><div class="qm-stat-val" style="color:var(--amber)">0.25×</div><div class="qm-stat-lbl">Memory</div></div>
+                                <div class="qm-stat"><div class="qm-stat-val" style="color:var(--cyan)">1.8×</div><div class="qm-stat-lbl">Speed</div></div>
+                            </div>
+                        </div>
+                        <div class="qm-card" id="qm-product" onclick="selectMethod('product')">
+                            <div class="qm-name">Product Quantization (PQ)</div>
+                            <div class="qm-desc">16× memory reduction — strong compression for large datasets</div>
+                            <div class="qm-stats">
+                                <div class="qm-stat"><div class="qm-stat-val" style="color:var(--emerald)">0.964</div><div class="qm-stat-lbl">Recall</div></div>
+                                <div class="qm-stat"><div class="qm-stat-val" style="color:var(--amber)">0.06×</div><div class="qm-stat-lbl">Memory</div></div>
+                                <div class="qm-stat"><div class="qm-stat-val" style="color:var(--cyan)">2.5×</div><div class="qm-stat-lbl">Speed</div></div>
+                            </div>
+                        </div>
+                        <div class="qm-card" id="qm-binary" onclick="selectMethod('binary')">
+                            <div class="qm-name">Binary Quantization (1-bit)</div>
+                            <div class="qm-desc">Up to 64× memory reduction — Qdrant unique, best for high-dim</div>
+                            <div class="qm-stats">
+                                <div class="qm-stat"><div class="qm-stat-val" style="color:var(--emerald)">0.938</div><div class="qm-stat-lbl">Recall</div></div>
+                                <div class="qm-stat"><div class="qm-stat-val" style="color:var(--amber)">0.016×</div><div class="qm-stat-lbl">Memory</div></div>
+                                <div class="qm-stat"><div class="qm-stat-val" style="color:var(--cyan)">3.2×</div><div class="qm-stat-lbl">Speed</div></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-hdr">
+                        <h3 class="card-ttl">💾 Memory Savings</h3>
+                    </div>
+                    <div class="card-body">
+                        <div class="gauge-wrap">
+                            <div class="gauge-title" id="gaugeTitle">Select a method</div>
+                            <div class="gauge-visual">
+                                <div class="gauge-ring">
+                                    <svg viewBox="0 0 130 130">
+                                        <circle class="gauge-bg" cx="65" cy="65" r="60"/>
+                                        <circle class="gauge-fill" id="gaugeFill" cx="65" cy="65" r="60"/>
+                                    </svg>
+                                    <div class="gauge-center">
+                                        <div class="gauge-val" id="gaugeVal">—</div>
+                                        <div class="gauge-lbl">Reduction</div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="gauge-details">
+                                <div class="gauge-detail">
+                                    <div class="gauge-detail-val" style="color:var(--q-muted)" id="gMemBefore">—</div>
+                                    <div class="gauge-detail-lbl">Before (GB)</div>
+                                </div>
+                                <div class="gauge-detail">
+                                    <div class="gauge-detail-val" style="color:var(--emerald)" id="gMemAfter">—</div>
+                                    <div class="gauge-detail-lbl">After (GB)</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-hdr">
+                        <h3 class="card-ttl">💡 Recommendation</h3>
+                    </div>
+                    <div class="card-body">
+                        <div class="rec-box">
+                            <div class="rec-title" id="recTitle">Run analysis to get recommendation</div>
+                            <div class="rec-text" id="recText">Select a dataset and quantization method to see a personalized recommendation for your workload.</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <div class="tooltip" id="tooltip">
+        <div class="tooltip-title" id="ttTitle"></div>
+        <div class="tooltip-row" id="ttRow1"></div>
+        <div class="tooltip-row" id="ttRow2"></div>
+        <div class="tooltip-row" id="ttRow3"></div>
+    </div>
+
+    <div class="toast" id="toast">
+        <span class="toast-icon" id="toastIcon">✅</span>
+        <div>
+            <div class="toast-title" id="toastTitle"></div>
+            <div class="toast-msg" id="toastMsg"></div>
+        </div>
+    </div>
+
+    <script>
+        const methods = ['none', 'scalar', 'product', 'binary'];
+        const methodNames = { none: 'No Quantization', scalar: 'Scalar (INT8)', product: 'Product (PQ)', binary: 'Binary (1-bit)' };
+        const methodColors = { none: '#10b981', scalar: '#e11d48', product: '#06b6d4', binary: '#f59e0b' };
+
+        let selectedMethod = 'none';
+        let dataPoints = [];
+
+        const datasets = {
+            'Cohere-1M-768d':   { baseMemGB: 3.2, dim: 768 },
+            'OpenAI-500K-1536d':{ baseMemGB: 3.0, dim: 1536 },
+            'GloVe-1M-100d':    { baseMemGB: 0.4, dim: 100 },
+            'LAION-5M-512d':    { baseMemGB: 10.2, dim: 512 }
+        };
+
+        const quantProfiles = {
+            none:    { memFactor: 1.0,   recallBase: 0.998, latBase: 4.5, qpsBase: 3800, speedup: 1.0 },
+            scalar:  { memFactor: 0.25,  recallBase: 0.991, latBase: 2.8, qpsBase: 5200, speedup: 1.8 },
+            product: { memFactor: 0.063, recallBase: 0.964, latBase: 2.1, qpsBase: 6100, speedup: 2.5 },
+            binary:  { memFactor: 0.016, recallBase: 0.938, latBase: 1.5, qpsBase: 7800, speedup: 3.2 }
+        };
+
+        function init() {
+            recompute();
+        }
+
+        function selectMethod(m) {
+            selectedMethod = m;
+            document.querySelectorAll('.qm-card').forEach(c => c.classList.remove('selected'));
+            document.getElementById('qm-' + m).classList.add('selected');
+            updateGauge(m);
+            updateRecommendation(m);
+            showToast('⚙️', methodNames[m], 'Method selected — view Pareto plot');
+        }
+
+        function recompute() {
+            generateDataPoints();
+            renderPareto();
+            renderHeatmap();
+            updateMetricCards();
+            selectMethod(selectedMethod);
+        }
+
+        function generateDataPoints() {
+            dataPoints = [];
+            const ds = document.getElementById('ctrlDataset').value;
+            const ef = parseInt(document.getElementById('ctrlEf').value);
+            const base = datasets[ds];
+            const efFactor = ef / 128;
+
+            methods.forEach(m => {
+                const prof = quantProfiles[m];
+                for (let i = 0; i < 8; i++) {
+                    const noise = () => (Math.random() - 0.5) * 0.03;
+                    const recall = Math.min(prof.recallBase * (0.97 + i * 0.004) * efFactor * (1 + noise()), 1.0);
+                    const memory = base.baseMemGB * prof.memFactor * (0.95 + Math.random() * 0.1);
+                    const latency = prof.latBase * (1.2 - i * 0.02) / (efFactor * 0.7 + 0.3) * (1 + noise());
+                    const qps = prof.qpsBase * (0.8 + i * 0.025) * (1 + noise());
+
+                    dataPoints.push({ method: m, recall, memory, latency, qps, ef: 64 + i * 64 });
+                }
+            });
+
+            document.getElementById('pointCount').textContent = dataPoints.length + ' data points';
+        }
+
+        function renderPareto() {
+            const canvas = document.getElementById('paretoCanvas');
+            // Clear old points
+            canvas.querySelectorAll('.data-point, .grid-line').forEach(el => el.remove());
+
+            const xKey = document.getElementById('ctrlX').value;
+            const yKey = document.getElementById('ctrlY').value;
+
+            document.getElementById('axisX').textContent = { memory: 'Memory (GB)', latency: 'Latency (ms)', qps: 'Throughput (QPS)' }[xKey];
+            document.getElementById('axisY').textContent = { recall: 'Recall@10', latency: 'Latency (ms)', qps: 'Throughput (QPS)' }[yKey];
+            document.getElementById('paretoTitle').textContent = document.getElementById('axisX').textContent + ' vs ' + document.getElementById('axisY').textContent;
+
+            const xVals = dataPoints.map(d => d[xKey]);
+            const yVals = dataPoints.map(d => d[yKey]);
+            const xMin = Math.min(...xVals) * 0.9;
+            const xMax = Math.max(...xVals) * 1.1;
+            const yMin = Math.min(...yVals) * 0.98;
+            const yMax = Math.max(...yVals) * 1.02;
+
+            const pad = { left: 45, right: 15, top: 15, bottom: 35 };
+            const cw = canvas.offsetWidth;
+            const ch = canvas.offsetHeight;
+
+            // Grid lines
+            for (let i = 0; i <= 4; i++) {
+                const hLine = document.createElement('div');
+                hLine.className = 'grid-line h';
+                hLine.style.top = (pad.top + (i / 4) * (ch - pad.top - pad.bottom)) + 'px';
+                canvas.appendChild(hLine);
+
+                const vLine = document.createElement('div');
+                vLine.className = 'grid-line v';
+                vLine.style.left = (pad.left + (i / 4) * (cw - pad.left - pad.right)) + 'px';
+                canvas.appendChild(vLine);
+            }
+
+            // Points
+            dataPoints.forEach((d, idx) => {
+                const px = pad.left + ((d[xKey] - xMin) / (xMax - xMin)) * (cw - pad.left - pad.right);
+                const py = pad.top + (1 - (d[yKey] - yMin) / (yMax - yMin)) * (ch - pad.top - pad.bottom);
+
+                const pt = document.createElement('div');
+                pt.className = 'data-point ' + d.method;
+                pt.style.left = (px - 7) + 'px';
+                pt.style.top = (py - 7) + 'px';
+
+                pt.addEventListener('mouseenter', (e) => {
+                    const tt = document.getElementById('tooltip');
+                    document.getElementById('ttTitle').textContent = methodNames[d.method];
+                    document.getElementById('ttRow1').innerHTML = `<span>Recall@10</span><span>${d.recall.toFixed(3)}</span>`;
+                    document.getElementById('ttRow2').innerHTML = `<span>Memory</span><span>${d.memory.toFixed(2)} GB</span>`;
+                    document.getElementById('ttRow3').innerHTML = `<span>Latency</span><span>${d.latency.toFixed(1)} ms</span>`;
+                    tt.style.left = (e.pageX + 12) + 'px';
+                    tt.style.top = (e.pageY - 60) + 'px';
+                    tt.classList.add('show');
+                });
+
+                pt.addEventListener('mouseleave', () => {
+                    document.getElementById('tooltip').classList.remove('show');
+                });
+
+                canvas.appendChild(pt);
+            });
+        }
+
+        function renderHeatmap() {
+            const grid = document.getElementById('heatmap');
+            grid.innerHTML = '';
+
+            const headers = ['', 'No Quant', 'Scalar', 'Product', 'Binary'];
+            headers.forEach(h => {
+                const el = document.createElement('div');
+                el.className = 'hm-header';
+                el.textContent = h;
+                grid.appendChild(el);
+            });
+
+            const rows = [
+                { label: 'Recall@10', key: 'recallBase', format: v => v.toFixed(3), best: 'max' },
+                { label: 'Latency', key: 'latBase', format: v => v.toFixed(1) + 'ms', best: 'min' },
+                { label: 'Mem Factor', key: 'memFactor', format: v => v.toFixed(3) + '×', best: 'min' },
+                { label: 'Speedup', key: 'speedup', format: v => v.toFixed(1) + '×', best: 'max' },
+            ];
+
+            rows.forEach(row => {
+                const lbl = document.createElement('div');
+                lbl.className = 'hm-label';
+                lbl.textContent = row.label;
+                grid.appendChild(lbl);
+
+                const vals = methods.map(m => quantProfiles[m][row.key]);
+                const best = row.best === 'max' ? Math.max(...vals) : Math.min(...vals);
+
+                methods.forEach((m, i) => {
+                    const cell = document.createElement('div');
+                    cell.className = 'hm-cell';
+                    cell.textContent = row.format(vals[i]);
+
+                    const norm = row.best === 'max'
+                        ? vals[i] / Math.max(...vals)
+                        : Math.min(...vals) / vals[i];
+
+                    const r = Math.floor(225 * (1 - norm) + 16 * norm);
+                    const g = Math.floor(29 * (1 - norm) + 185 * norm);
+                    const b = Math.floor(72 * (1 - norm) + 129 * norm);
+                    cell.style.background = `rgba(${r}, ${g}, ${b}, 0.2)`;
+                    cell.style.color = `rgb(${r}, ${g}, ${b})`;
+
+                    grid.appendChild(cell);
+                });
+            });
+        }
+
+        function updateMetricCards() {
+            if (dataPoints.length === 0) return;
+
+            const bestRecall = dataPoints.reduce((a, b) => a.recall > b.recall ? a : b);
+            const bestLat = dataPoints.reduce((a, b) => a.latency < b.latency ? a : b);
+            const bestMem = dataPoints.reduce((a, b) => a.memory < b.memory ? a : b);
+            const bestQps = dataPoints.reduce((a, b) => a.qps > b.qps ? a : b);
+
+            document.getElementById('mv0').textContent = bestRecall.recall.toFixed(3);
+            document.getElementById('ms0').textContent = methodNames[bestRecall.method];
+            document.getElementById('ms0').className = 'm-sub good';
+
+            document.getElementById('mv1').textContent = bestLat.latency.toFixed(1) + 'ms';
+            document.getElementById('ms1').textContent = methodNames[bestLat.method];
+            document.getElementById('ms1').className = 'm-sub good';
+
+            document.getElementById('mv2').textContent = bestMem.memory.toFixed(2) + 'GB';
+            document.getElementById('ms2').textContent = methodNames[bestMem.method];
+            document.getElementById('ms2').className = 'm-sub good';
+
+            document.getElementById('mv3').textContent = Math.floor(bestQps.qps).toLocaleString();
+            document.getElementById('ms3').textContent = methodNames[bestQps.method];
+            document.getElementById('ms3').className = 'm-sub good';
+        }
+
+        function updateGauge(m) {
+            const ds = document.getElementById('ctrlDataset').value;
+            const base = datasets[ds];
+            const prof = quantProfiles[m];
+            const before = base.baseMemGB;
+            const after = before * prof.memFactor;
+            const reduction = ((1 - prof.memFactor) * 100);
+
+            document.getElementById('gaugeTitle').textContent = methodNames[m];
+            document.getElementById('gaugeVal').textContent = reduction.toFixed(0) + '%';
+            document.getElementById('gMemBefore').textContent = before.toFixed(1);
+            document.getElementById('gMemAfter').textContent = after.toFixed(2);
+
+            const circumference = 2 * Math.PI * 60;
+            const offset = circumference * (1 - reduction / 100);
+            document.getElementById('gaugeFill').style.strokeDashoffset = offset;
+            document.getElementById('gaugeFill').style.stroke = methodColors[m];
+            document.getElementById('gaugeVal').style.color = methodColors[m];
+        }
+
+        function updateRecommendation(m) {
+            const recs = {
+                none: { title: '✅ Maximum Precision', text: 'Ideal when recall is non-negotiable — compliance, medical, or financial retrieval where every nearest neighbor matters. Pair with on-disk storage for cost control at scale.' },
+                scalar: { title: '🎯 Best All-Rounder', text: 'Scalar INT8 is the go-to for most production RAG workloads. Nearly lossless recall with 4× memory savings makes it the default recommendation for Qdrant deployments.' },
+                product: { title: '💰 Cost-Optimized at Scale', text: 'Product quantization shines for billion-scale deployments where memory cost dominates. Use with rescore=true for recall recovery. Best for recommendation systems.' },
+                binary: { title: '⚡ Maximum Throughput', text: 'Qdrant\'s unique binary quantization delivers up to 64× compression — unmatched for high-dimensional embeddings (1536d+). Ideal for real-time agent workloads with oversampling.' }
+            };
+            document.getElementById('recTitle').textContent = recs[m].title;
+            document.getElementById('recText').textContent = recs[m].text;
+        }
+
+        function showToast(icon, title, msg) {
+            const t = document.getElementById('toast');
+            document.getElementById('toastIcon').textContent = icon;
+            document.getElementById('toastTitle').textContent = title;
+            document.getElementById('toastMsg').textContent = msg;
+            t.classList.add('show');
+            setTimeout(() => t.classList.remove('show'), 2200);
+        }
+
+        init();
+    </script>
+</body>
+</html>
